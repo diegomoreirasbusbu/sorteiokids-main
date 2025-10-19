@@ -102,7 +102,7 @@
         
         let supabase;
         let realtimeChannel;
-        let sessionId = 'test-session-' + Date.now();
+        let sessionId = 'test-session-' + Math.floor(Math.random() * 10000);
 
         // Inicializar
         async function init() {

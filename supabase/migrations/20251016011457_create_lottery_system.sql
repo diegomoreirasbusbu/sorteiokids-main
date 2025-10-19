@@ -42,7 +42,7 @@ CREATE TABLE IF NOT EXISTS lottery_draws (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   number integer NOT NULL,
   drawn_at timestamptz DEFAULT now(),
-  session_id uuid NOT NULL,
+  session_id text NOT NULL,
   created_at timestamptz DEFAULT now()
 );
 
