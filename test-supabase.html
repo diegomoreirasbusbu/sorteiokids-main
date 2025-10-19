@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Teste Supabase - SorteKids</title>
+    <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            min-height: 100vh;
+        }
+        .container {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 30px;
+            border-radius: 15px;
+            backdrop-filter: blur(10px);
+        }
+        .status {
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 5px;
+            font-weight: bold;
+        }
+        .success { background: rgba(34, 197, 94, 0.3); }
+        .error { background: rgba(239, 68, 68, 0.3); }
+        .info { background: rgba(59, 130, 246, 0.3); }
+        button {
+            background: #4f46e5;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 8px;
+            cursor: pointer;
+            margin: 5px;
+            font-size: 16px;
+        }
+        button:hover { background: #4338ca; }
+        button:disabled { background: #6b7280; cursor: not-allowed; }
+        input {
+            padding: 10px;
+            border: none;
+            border-radius: 5px;
+            margin: 5px;
+            width: 200px;
+        }
+        .log {
+            background: rgba(0, 0, 0, 0.3);
+            padding: 15px;
+            border-radius: 8px;
+            margin: 10px 0;
+            max-height: 300px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 12px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🧪 Teste Supabase - SorteKids</h1>
+        
+        <div id="status" class="status info">
+            🔄 Inicializando teste...
+        </div>
+
+        <div>
+            <h3>📊 Teste de Conexão</h3>
+            <button onclick="testConnection()">Testar Conexão</button>
+            <button onclick="testRealtime()">Testar Realtime</button>
+            <button onclick="testDatabase()">Testar Banco</button>
+        </div>
+
+        <div>
+            <h3>🎲 Teste de Sorteio</h3>
+            <input type="number" id="testNumber" placeholder="Número para testar" value="42">
+            <button onclick="testDraw()">Sortear Número</button>
+            <button onclick="clearDraws()">Limpar Sorteios</button>
+        </div>
+
+        <div>
+            <h3>📋 Histórico de Sorteios</h3>
+            <div id="drawsList"></div>
+        </div>
+
+        <div>
+            <h3>📝 Log de Eventos</h3>
+            <div id="log" class="log"></div>
+            <button onclick="clearLog()">Limpar Log</button>
+        </div>
+    </div>
+
+    <script>
+        // Configuração do Supabase
+        const SUPABASE_URL = 'https://lekhtpqkwrghkjxnyxbe.supabase.co';
+        const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imxla2h0cHFrd3JnaGtqeG55eGJlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjA4MTU4MTcsImV4cCI6MjA3NjM5MTgxN30.rH9Q2Nk30m1RCzcrMYT64Cucfpz1BOrSoV3h-1gGTrQ';
+        
+        let supabase;
+        let realtimeChannel;
+        let sessionId = 'test-session-' + Date.now();
+
+        // Inicializar
+        async function init() {
+            try {
+                supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+                log('✅ Supabase client criado');
+                
+                // Testar conexão básica
+                const { data, error } = await supabase.from('lottery_config').select('*').limit(1);
+                if (error) {
+                    log('❌ Erro na conexão: ' + error.message);
+                    updateStatus('❌ Erro de conexão', 'error');
+                } else {
+                    log('✅ Conexão com banco OK');
+                    updateStatus('✅ Conectado ao Supabase', 'success');
+                    loadDraws();
+                }
+            } catch (error) {
+                log('❌ Erro na inicialização: ' + error.message);
+                updateStatus('❌ Erro na inicialização', 'error');
+            }
+        }
+
+        // Testar conexão
+        async function testConnection() {
+            log('🔄 Testando conexão...');
+            try {
+                const { data, error } = await supabase.from('lottery_config').select('*').limit(1);
+                if (error) throw error;
+                log('✅ Conexão OK - ' + (data ? data.length : 0) + ' registros');
+            } catch (error) {
+                log('❌ Erro na conexão: ' + error.message);
+            }
+        }
+
+        // Testar Realtime
+        async function testRealtime() {
+            log('🔄 Testando Realtime...');
+            try {
+                if (realtimeChannel) {
+                    await supabase.removeChannel(realtimeChannel);
+                }
+                
+                realtimeChannel = supabase
+                    .channel('test_channel')
+                    .on('postgres_changes', {
+                        event: 'INSERT',
+                        schema: 'public',
+                        table: 'lottery_draws'
+                    }, (payload) => {
+                        log('📡 Realtime recebido: ' + JSON.stringify(payload.new));
+                        loadDraws();
+                    })
+                    .subscribe((status) => {
+                        log('📡 Status Realtime: ' + status);
+                    });
+                
+                log('✅ Realtime configurado');
+            } catch (error) {
+                log('❌ Erro no Realtime: ' + error.message);
+            }
+        }
+
+        // Testar banco
+        async function testDatabase() {
+            log('🔄 Testando banco de dados...');
+            try {
+                // Testar config
+                const { data: config, error: configError } = await supabase
+                    .from('lottery_config')
+                    .select('*')
+                    .limit(1);
+                
+                if (configError) throw configError;
+                log('✅ Tabela lottery_config OK - ' + (config ? config.length : 0) + ' registros');
+
+                // Testar draws
+                const { data: draws, error: drawsError } = await supabase
+                    .from('lottery_draws')
+                    .select('*')
+                    .limit(5);
+                
+                if (drawsError) throw drawsError;
+                log('✅ Tabela lottery_draws OK - ' + (draws ? draws.length : 0) + ' registros');
+
+            } catch (error) {
+                log('❌ Erro no banco: ' + error.message);
+            }
+        }
+
+        // Testar sorteio
+        async function testDraw() {
+            const number = parseInt(document.getElementById('testNumber').value);
+            if (!number) {
+                log('❌ Digite um número válido');
+                return;
+            }
+
+            log('🔄 Testando sorteio do número ' + number + '...');
+            try {
+                const draw = {
+                    id: crypto.randomUUID(),
+                    number: number,
+                    drawn_at: new Date().toISOString(),
+                    session_id: sessionId,
+                    created_at: new Date().toISOString()
+                };
+
+                const { data, error } = await supabase
+                    .from('lottery_draws')
+                    .insert(draw)
+                    .select()
+                    .single();
+
+                if (error) throw error;
+                
+                log('✅ Número ' + number + ' sorteado com sucesso!');
+                loadDraws();
+            } catch (error) {
+                log('❌ Erro no sorteio: ' + error.message);
+            }
+        }
+
+        // Limpar sorteios
+        async function clearDraws() {
+            log('🔄 Limpando sorteios...');
+            try {
+                const { error } = await supabase
+                    .from('lottery_draws')
+                    .delete()
+                    .eq('session_id', sessionId);
+
+                if (error) throw error;
+                
+                log('✅ Sorteios limpos');
+                loadDraws();
+            } catch (error) {
+                log('❌ Erro ao limpar: ' + error.message);
+            }
+        }
+
+        // Carregar sorteios
+        async function loadDraws() {
+            try {
+                const { data, error } = await supabase
+                    .from('lottery_draws')
+                    .select('*')
+                    .eq('session_id', sessionId)
+                    .order('drawn_at', { ascending: false })
+                    .limit(10);
+
+                if (error) throw error;
+
+                const drawsList = document.getElementById('drawsList');
+                if (data && data.length > 0) {
+                    drawsList.innerHTML = data.map(draw => 
+                        `<div style="padding: 5px; background: rgba(255,255,255,0.1); margin: 2px; border-radius: 3px;">
+                            🎲 ${draw.number} - ${new Date(draw.drawn_at).toLocaleString()}
+                        </div>`
+                    ).join('');
+                } else {
+                    drawsList.innerHTML = '<div style="color: #ccc;">Nenhum sorteio encontrado</div>';
+                }
+            } catch (error) {
+                log('❌ Erro ao carregar sorteios: ' + error.message);
+            }
+        }
+
+        // Funções auxiliares
+        function updateStatus(message, type) {
+            const status = document.getElementById('status');
+            status.textContent = message;
+            status.className = 'status ' + type;
+        }
+
+        function log(message) {
+            const logDiv = document.getElementById('log');
+            const timestamp = new Date().toLocaleTimeString();
+            logDiv.innerHTML += `[${timestamp}] ${message}\n`;
+            logDiv.scrollTop = logDiv.scrollHeight;
+        }
+
+        function clearLog() {
+            document.getElementById('log').innerHTML = '';
+        }
+
+        // Inicializar quando carregar
+        window.addEventListener('load', init);
+    </script>
+</body>
+</html>

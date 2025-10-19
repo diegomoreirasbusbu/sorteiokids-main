@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import * as localService from '../lib/localService';
+import * as supabaseService from '../lib/supabaseService';
 import FestivalLogo from '../components/FestivalLogo';
 import BackgroundAnimation from '../components/BackgroundAnimation';
 import ConfettiEffect from '../components/ConfettiEffect';
@@ -95,16 +95,16 @@ export default function DisplayPage() {
     
     let sessionId: string;
     
-    const initializeConnection = () => {
+    const initializeConnection = async () => {
       try {
         // Initialize socket connection
-        localService.connect();
+        supabaseService.connect();
         
-        sessionId = localService.getSessionId();
+        sessionId = supabaseService.getSessionId();
     console.log('[DisplayPage] Session ID:', sessionId);
 
         // Load initial config
-        localService.getConfig();
+        await supabaseService.getConfig();
 
         // Load initial history from localStorage
         if (drawnNumbers.length > 0) {
@@ -120,7 +120,7 @@ export default function DisplayPage() {
         console.error('[DisplayPage] Error initializing:', err);
         console.error('[DisplayPage] Error details:', err.message, err.stack);
         // Don't block the page, just show as not connected
-        sessionId = localService.getSessionId(); // Try to get session anyway
+        sessionId = supabaseService.getSessionId(); // Try to get session anyway
         setIsLoading(false);
         // Continue to set up listeners anyway
       }
@@ -130,7 +130,7 @@ export default function DisplayPage() {
     initializeConnection();
 
     // Listen for new draws from other tabs
-           const handleNewDraw = (draw: localService.LotteryDraw) => {
+           const handleNewDraw = (draw: supabaseService.LotteryDraw) => {
              console.log('[DisplayPage] ===== NEW DRAW EVENT RECEIVED =====');
              console.log('[DisplayPage] Received draw event:', draw);
              console.log('[DisplayPage] Current sessionId:', sessionId);
@@ -141,8 +141,8 @@ export default function DisplayPage() {
              console.log('[DisplayPage] Draw ID:', draw.id);
              console.log('[DisplayPage] Current number state:', currentNumber);
              console.log('[DisplayPage] Show suspense state:', showSuspense);
-             console.log('[DisplayPage] Session code from localService:', localService.getSessionCode());
-             console.log('[DisplayPage] Generated session ID:', localService.getSessionId());
+             console.log('[DisplayPage] Session code from localService:', supabaseService.getSessionCode());
+             console.log('[DisplayPage] Generated session ID:', supabaseService.getSessionId());
              console.log('[DisplayPage] ======================================');
              
              if (draw.session_id === sessionId) {
@@ -165,14 +165,14 @@ export default function DisplayPage() {
              }
            };
 
-    const handleConfigUpdate = (config: localService.LotteryConfig) => {
+    const handleConfigUpdate = (config: supabaseService.LotteryConfig) => {
       console.log('[DisplayPage] Config updated:', config);
     };
 
-    const handleInit = () => {
+    const handleInit = async () => {
       console.log('[DisplayPage] Received init data, refreshing history');
       // Recarrega o histórico quando há dados de inicialização
-      const draws = localService.getDraws(sessionId);
+      const draws = await supabaseService.getDraws(sessionId);
       if (draws.length > 0) {
         const recentDraws = draws.slice(0, 10);
         const uniqueNumbers = recentDraws.map(d => d.number);
@@ -193,18 +193,18 @@ export default function DisplayPage() {
 
 
     console.log('[DisplayPage] Registering event listeners...');
-    localService.on('newDraw', handleNewDraw);
-    localService.on('configUpdated', handleConfigUpdate);
-    localService.on('historyCleared', handleHistoryCleared);
+    supabaseService.on('newDraw', handleNewDraw);
+    supabaseService.on('configUpdated', handleConfigUpdate);
+    supabaseService.on('historyCleared', handleHistoryCleared);
     console.log('[DisplayPage] Event listeners registered successfully');
-    localService.on('init', handleInit);
+    // supabaseService.on('init', handleInit); // Not needed for Supabase
 
     return () => {
       console.log('[DisplayPage] Cleaning up');
-      localService.off('newDraw', handleNewDraw);
-      localService.off('configUpdated', handleConfigUpdate);
-      localService.off('historyCleared', handleHistoryCleared);
-      localService.off('init', handleInit);
+      supabaseService.off('newDraw', handleNewDraw);
+      supabaseService.off('configUpdated', handleConfigUpdate);
+      supabaseService.off('historyCleared', handleHistoryCleared);
+      // supabaseService.off('init', handleInit); // Not needed for Supabase
     };
   }, []);
 

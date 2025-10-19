@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Dices, Settings, History, Users } from 'lucide-react';
-import * as localService from '../lib/localService';
+import * as supabaseService from '../lib/supabaseService';
 import FestivalLogo from '../components/FestivalLogo';
 import BackgroundAnimation from '../components/BackgroundAnimation';
 import NumberHistory from '../components/NumberHistory';
@@ -38,25 +38,25 @@ export default function ControlPage() {
     
     let sessionId: string;
     
-    const initializeConnection = () => {
+    const initializeConnection = async () => {
       try {
-        // Initialize socket connection
-        console.log('[ControlPage] Step 1: Connecting to socket...');
-        localService.connect();
+        // Initialize Supabase connection
+        console.log('[ControlPage] Step 1: Connecting to Supabase...');
+        supabaseService.connect();
         
         console.log('[ControlPage] Step 2: Getting session ID...');
-        sessionId = localService.getSessionId();
+        sessionId = supabaseService.getSessionId();
         console.log('[ControlPage] Session ID:', sessionId);
 
         console.log('[ControlPage] Step 3: Loading config...');
-        const config = localService.getConfig();
+        const config = await supabaseService.getConfig();
         console.log('[ControlPage] Config loaded:', config);
         setMinNumber(config.min_number);
         setMaxNumber(config.max_number);
         setEventName(config.event_name);
 
         console.log('[ControlPage] Step 4: Loading last draw...');
-        const draws = localService.getDraws(sessionId);
+        const draws = await supabaseService.getDraws(sessionId);
         console.log('[ControlPage] Draws loaded:', draws.length);
         if (draws.length > 0) {
           setLastNumber(draws[0].number);
@@ -68,7 +68,7 @@ export default function ControlPage() {
         console.error('[ControlPage] ❌ Error initializing:', err);
         console.error('[ControlPage] Error details:', err.message, err.stack);
         // Don't block the page, just show as not connected
-        sessionId = localService.getSessionId(); // Try to get session anyway
+        sessionId = supabaseService.getSessionId(); // Try to get session anyway
         setIsLoading(false);
         // Continue to set up listeners anyway
       }
@@ -78,14 +78,14 @@ export default function ControlPage() {
     initializeConnection();
 
     // Listen for events from other tabs
-    const handleNewDraw = (draw: localService.LotteryDraw) => {
+    const handleNewDraw = (draw: supabaseService.LotteryDraw) => {
       if (draw.session_id === sessionId) {
         console.log('[ControlPage] Received new draw:', draw);
         setLastNumber(draw.number);
       }
     };
 
-    const handleConfigUpdate = (config: localService.LotteryConfig) => {
+    const handleConfigUpdate = (config: supabaseService.LotteryConfig) => {
       console.log('[ControlPage] Config updated:', config);
       setMinNumber(config.min_number);
       setMaxNumber(config.max_number);
@@ -94,10 +94,10 @@ export default function ControlPage() {
 
           // Check connection status periodically
           const checkConnection = async () => {
-            const isConnected = localService.isConnected();
+            const isConnected = supabaseService.isConnected();
             if (!isConnected) {
               // Test server connectivity
-              const serverReachable = await localService.testServerConnection();
+              const serverReachable = supabaseService.isAvailable();
               console.log('[ControlPage] Server reachable:', serverReachable);
             }
             console.log('[ControlPage] Connection status:', isConnected ? 'connected' : 'disconnected');
@@ -107,18 +107,18 @@ export default function ControlPage() {
           const connectionInterval = setInterval(checkConnection, 2000);
           checkConnection(); // Check immediately
 
-    localService.on('newDraw', handleNewDraw);
-    localService.on('configUpdated', handleConfigUpdate);
+    supabaseService.on('newDraw', handleNewDraw);
+    supabaseService.on('configUpdated', handleConfigUpdate);
 
     return () => {
       console.log('[ControlPage] Cleaning up');
       clearInterval(connectionInterval);
-      localService.off('newDraw', handleNewDraw);
-      localService.off('configUpdated', handleConfigUpdate);
+      supabaseService.off('newDraw', handleNewDraw);
+      supabaseService.off('configUpdated', handleConfigUpdate);
     };
   }, []);
 
-  const handleDraw = () => {
+  const handleDraw = async () => {
     if (isDrawing) return;
 
     // Validate range
@@ -161,9 +161,9 @@ export default function ControlPage() {
           playSound('reveal');
           
           // Envia para o servidor se conectado
-          const sessionId = localService.getSessionId();
+          const sessionId = supabaseService.getSessionId();
           try {
-            localService.sendSpecificNumber(uniqueNumber, sessionId);
+            await supabaseService.sendSpecificNumber(uniqueNumber, sessionId);
           } catch (error) {
             console.log('Server not available, using local only');
           }
@@ -186,7 +186,7 @@ export default function ControlPage() {
     }, 1000);
   };
 
-  const handleSaveSettings = () => {
+  const handleSaveSettings = async () => {
     // Validate settings
     if (minNumber >= maxNumber) {
       setError('Número mínimo deve ser menor que o máximo');
@@ -195,7 +195,7 @@ export default function ControlPage() {
     }
 
     try {
-      localService.updateConfig({
+      await supabaseService.updateConfig({
         min_number: minNumber,
         max_number: maxNumber,
         event_name: eventName
@@ -209,7 +209,7 @@ export default function ControlPage() {
     }
   };
 
-  const handleClearHistory = () => {
+  const handleClearHistory = async () => {
     clearNumbers();
     setLastNumber(null);
     setShowHistory(false);
@@ -217,8 +217,8 @@ export default function ControlPage() {
     
     // Limpa também no servidor se conectado
     try {
-      const sessionId = localService.getSessionId();
-      localService.clearDraws(sessionId);
+      const sessionId = supabaseService.getSessionId();
+      await supabaseService.clearDraws(sessionId);
     } catch (error) {
       console.log('Server not available, using local only');
     }
