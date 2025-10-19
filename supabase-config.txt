@@ -1,0 +1,6 @@
+# Copie este conteúdo para um arquivo .env na raiz do projeto
+
+VITE_SUPABASE_URL=https://lekhtpqkwrghkjxnyxbe.supabase.co
+VITE_SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imxla2h0cHFrd3JnaGtqeG55eGJlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjA4MTU4MTcsImV4cCI6MjA3NjM5MTgxN30.rH9Q2Nk30m1RCzcrMYT64Cucfpz1BOrSoV3h-1gGTrQ
+VITE_APP_NAME=SorteKids
+VITE_APP_VERSION=1.0.0
